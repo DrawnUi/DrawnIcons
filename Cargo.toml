@@ -1,0 +1,33 @@
+[package]
+name = "drawnicons"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "1000 different icons drawn live with DrawnUI for Rust: size, color, pixel preview, .ico and PNG export"
+license = "MIT"
+
+[[bin]]
+name = "DrawnIcons"
+path = "src/main.rs"
+
+[dependencies]
+# The engine; Skia comes with it (drawnui-skia-safe), used as drawnui::skia. Do not add skia-safe.
+drawnui = "1.6"
+# File > Open icons: ZIPs of SVGs and icon fonts (both already in the build through drawnui).
+miniz_oxide = "0.9"
+ttf-parser = "0.25"
+
+# The native file dialog. The browser uses the page's file input.
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+rfd = "0.17"
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+panic = "abort"
+
+# Its own workspace: the app builds the same inside or outside another one.
+[workspace]

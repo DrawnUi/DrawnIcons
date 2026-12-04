@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- No loading screen: the app draws sooner without it, and the timing line counts from page start. -->
+    <meta name="drawnui-loader" content="off" />
+    <title>DrawnUI Icons</title>
+    <meta
+      name="description"
+      content="1000 different SVG icons drawn live in your browser by DrawnUI for Rust: live size and color, search, pixel preview at 16, 24 and 32 px, .ico and PNG export. The page measures how fast they appear on your machine."
+    />
+    <link rel="canonical" href="https://icons.drawnui.net/" />
+    <meta name="theme-color" content="#212529" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DrawnUI Icons" />
+    <meta property="og:url" content="https://icons.drawnui.net/" />
+    <meta property="og:title" content="1000 different icons, drawn live" />
+    <meta
+      property="og:description"
+      content="1000 distinct Lucide SVGs drawn by DrawnUI for Rust, timed live on your machine. Live size and color, pixel preview, .ico and PNG export."
+    />
+    <meta property="og:image" content="https://icons.drawnui.net/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="1000 different icons, drawn live" />
+    <meta
+      name="twitter:description"
+      content="1000 distinct Lucide SVGs drawn by DrawnUI for Rust, timed live on your machine. Live size and color, pixel preview, .ico and PNG export."
+    />
+    <meta name="twitter:image" content="https://icons.drawnui.net/og.png" />
+    <link rel="icon" href="favicon.ico" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "DrawnUI Icons",
+        "url": "https://icons.drawnui.net/",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any (web browser), Windows",
+        "description": "1000 different SVG icons drawn live by DrawnUI for Rust: live size and color, search, pixel preview, .ico and PNG export.",
+        "isAccessibleForFree": true
+      }
+    </script>
+    <style>
+      html, body { margin: 0; height: 100%; background: #212529; overflow: hidden; }
+      canvas { width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas"></canvas>
+    <noscript>
+      <h1>1000 different icons, drawn live</h1>
+      <p>DrawnUI Icons draws 1000 distinct Lucide SVG icons with DrawnUI for Rust and shows how long they took on your machine. It needs JavaScript and WebAssembly.</p>
+    </noscript>
+    <script>
+      // Exports: the app hands the file's bytes (in its wasm memory) to this function, which saves them.
+      window.drawnIconsSave = function (ptr, len, name, mime) {
+        const bytes = window.drawnIconsModule.HEAPU8.slice(ptr, ptr + len);
+        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      };
+    </script>
+    <!-- DrawnIcons.js and .wasm: the build; drawnui_host.js: the drawnui release the app depends on. -->
+    <script src="DrawnIcons.js"></script>
+    <script src="drawnui_host.js"></script>
+    <script>
+      DrawnUi.start({ canvas: document.getElementById("canvas"), create: createDrawnUi }).then((app) => {
+        window.drawnIconsModule = app.module;
+      });
+    </script>
+  </body>
+</html>
