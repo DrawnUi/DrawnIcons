@@ -458,11 +458,7 @@ fn tile() -> (Build<SkiaShape>, TileHandles) {
         .accessibility_can_interact(Some(true))
         .assign(&mut tile)
         .observe(|me, app: &App| {
-            let side = app.size + TILE_PAD * 2.0;
-            if me.base().p.width_request != side {
-                me.set_width_request(side);
-                me.set_height_request(side);
-            }
+            size_tile(me, app);
             let icon = me.base().context_index.and_then(|i| app.filtered.get(i).copied());
             paint_tile(me, app, icon);
         })
@@ -499,6 +495,14 @@ fn tile() -> (Build<SkiaShape>, TileHandles) {
 }
 
 /// The tile's look: selected (accent edge), under the mouse, plain.
+fn size_tile(me: &mut Mut<'_, SkiaShape>, app: &App) {
+    let side = app.size + TILE_PAD * 2.0;
+    if me.base().p.width_request != side {
+        me.set_width_request(side);
+        me.set_height_request(side);
+    }
+}
+
 fn paint_tile(me: &mut Mut<'_, SkiaShape>, app: &App, icon: Option<usize>) {
     let selected = icon.is_some() && app.selected == icon;
     let hovered = icon.is_some() && app.hovered == icon;
@@ -520,6 +524,9 @@ fn bind_tile(h: &TileHandles, app: &App, index: usize, cx: &mut Cx) {
         glyph.mark(Dirty::DRAW);
     }
     if let Some(mut tile) = cx.get_mut(h.tile) {
+        // A recycled tile may have waited in the pool while the size changed: observers reach
+        // only attached tiles.
+        size_tile(&mut tile, app);
         tile.set_accessibility_label(name.clone());
         tile.set_tooltip(name);
         paint_tile(&mut tile, app, Some(icon));
