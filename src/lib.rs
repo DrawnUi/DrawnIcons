@@ -719,15 +719,17 @@ pub fn export(app: &mut App, cx: &mut Cx, kind: Export) {
     let Some(icon) = app.selected else { return };
     let name = app.name(icon).to_owned();
     let px = app.size as i32;
-    let (bytes, file) = match kind {
-        Export::Ico => (app.set.ico(icon, app.color), format!("{name}.ico")),
-        Export::Png => (app.set.png(icon, px, app.color), format!("{name}-{px}.png")),
+    let (bytes, file, mime) = match kind {
+        Export::Ico => (app.set.ico(icon, app.color), format!("{name}.ico"), "image/x-icon"),
+        Export::Png => (app.set.png(icon, px, app.color), format!("{name}-{px}.png"), "image/png"),
     };
     let text = match bytes {
         None => "Export failed".to_owned(),
-        Some(bytes) => match save::save(&file, &bytes) {
+        Some(bytes) => match save::save(&file, mime, &bytes) {
             Ok(save::Saved::At(path)) => format!("Saved to {path}"),
             Ok(save::Saved::Downloaded) => format!("{file} downloaded"),
+            // The share sheet is the feedback; a toast would sit over the export buttons.
+            Ok(save::Saved::Shared) => return,
             Err(e) => format!("Not saved: {e}"),
         },
     };
