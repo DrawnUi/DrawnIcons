@@ -52,6 +52,9 @@ const PACK: &str = "assets/icons/lucide.txt";
 const WIDE: f32 = 820.0;
 /// Padding around an icon in its tile.
 const TILE_PAD: f32 = 14.0;
+/// Shows the timing line under the title (see `timing_text`). The icons are timed either way; a
+/// failed icon file is reported even when this is off.
+const SHOW_TIMING: bool = false;
 
 /// Colors to pick, then a hue slider for any other (live).
 const SWATCHES: [(u32, &str); 8] = [
@@ -152,9 +155,10 @@ impl App {
     }
 }
 
-/// The timing line: the icons' own time on this machine, from the moment their file is in hand
-/// (downloaded or picked) to the first frame that shows them: parsing, layout and drawing. The
-/// download of the page and the icon file is not counted.
+/// The timing line: the icons' own time on this machine. The clock starts at the start of the
+/// frame that takes the icon file (already downloaded or picked) and stops when that same frame has
+/// drawn every icon in view: parsing, layout and drawing, on the CPU. Not counted: the download of
+/// the page and of the icon file, the wasm start, and the GPU finishing the frame.
 fn timing_text(app: &App) -> String {
     let t = &app.timing;
     if t.failed {
@@ -287,6 +291,7 @@ fn header() -> Build<SkiaLayout> {
                 .text_color(LINK)
                 .accessibility_live(Aria::LIVE_POLITE)
                 .observe(|me, app: &App| {
+                    me.set_is_visible(SHOW_TIMING || app.timing.failed);
                     me.set_font_size(if app.compact() { 12.0 } else { 13.0 });
                     me.set_text(timing_text(app));
                 }),
