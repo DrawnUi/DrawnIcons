@@ -800,7 +800,10 @@ fn icons_arrived(app: &mut App, cx: &mut Cx, bytes: &[u8]) {
 }
 
 fn configure(ui: Ui<App>) -> Ui<App> {
-    ui.on_key_down(app_menu::key)
+    // The canvas owns every touch: on a phone a swipe drags the slider or scrolls the grid, it never
+    // starts the browser's own swipe (Safari's back gesture, bounce, pull-down).
+    ui.gestures(GesturesMode::Lock)
+        .on_key_down(app_menu::key)
         .on_key_up(app_menu::key)
         .arrows_start_keyboard_navigation(true)
         .default_accessibility_role::<SkiaLabel>(Aria::TEXT)
