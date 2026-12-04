@@ -7,7 +7,6 @@
 //! the desktop) to the first frame in which every icon in view is drawn, and the time it took to
 //! parse all 1000 SVGs.
 
-use std::cell::Cell;
 use std::rc::Rc;
 
 use drawnui::prelude::*;
@@ -76,10 +75,6 @@ pub enum Export {
 struct Timing {
     /// Parsing all icons took this long.
     parse_ms: f64,
-    /// From the start to the first frame with every icon in view drawn.
-    drawn_at: Option<f64>,
-    /// When the shown icons were opened (`None`: the built-in ones, timed from the start).
-    opened_at: Option<f64>,
     failed: bool,
 }
 
@@ -103,8 +98,6 @@ pub struct App {
     width: f32,
     wide: bool,
     timing: Timing,
-    /// Armed when the icons are in: the next frame drawn stamps the time.
-    probe: Rc<Cell<bool>>,
     /// The built-in Lucide icons are shown (not the user's).
     builtin: bool,
 }
@@ -134,7 +127,6 @@ impl Default for App {
             width: 1280.0,
             wide: true,
             timing: Timing::default(),
-            probe: Rc::new(Cell::new(false)),
             builtin: true,
         }
     }
@@ -152,54 +144,38 @@ impl App {
     }
 }
 
-/// The timing line: what the visitor waited for, measured on this machine.
+/// The timing line: how long this machine took to parse the icons. The time until they are on screen
+/// is not shown: on the web it is mostly the download, not the icons.
 fn timing_text(app: &App) -> String {
-    let from = if cfg!(target_os = "emscripten") { "page start" } else { "app start" };
     let t = &app.timing;
     if t.failed {
         return "The icon file did not load".to_owned();
     }
     let count = app.set.len();
     let kind = if app.set.kind.is_empty() { String::new() } else { format!("{} ", app.set.kind) };
-    let (since, from) = match t.opened_at {
-        Some(opened) => (opened, "opening"),
-        None => (0.0, from),
-    };
-    match t.drawn_at {
-        None if count == 0 => "Loading 1000 different icons…".to_owned(),
-        None => format!("{count} icons parsed in {:.0} ms", t.parse_ms),
-        Some(at) if app.compact() => format!("{count} icons on screen {:.0} ms from {from} · parsed in {:.0} ms", at - since, t.parse_ms),
-        Some(at) => format!(
-            "{count} different {kind}icons on screen {:.0} ms after {from} · all {count} parsed in {:.0} ms ({:.2} ms each) · this machine, measured live",
-            at - since,
+    if count == 0 {
+        "Loading 1000 different icons…".to_owned()
+    } else if app.compact() {
+        format!("{count} icons parsed in {:.0} ms", t.parse_ms)
+    } else {
+        format!(
+            "All {count} different {kind}icons parsed in {:.0} ms ({:.2} ms each) · this machine, measured live",
             t.parse_ms,
             t.parse_ms / count.max(1) as f64
-        ),
+        )
     }
 }
 
-/// Stamps the first frame drawn after it is armed: it paints after the grid (last in the tree), so
-/// every icon in view is drawn in that frame. The stamp goes to the app through `on_props_changed`.
-struct FrameProbe {
-    armed: Rc<Cell<bool>>,
-    stamp: Rc<Cell<Option<f64>>>,
+/// Loads the icons: asks for the icon file once the tree is mounted, and takes the files
+/// File > Open icons picked.
+struct IconLoader {
     waker: Option<Waker>,
     id: Option<ControlId>,
 }
 
-impl Control for FrameProbe {
-    /// One point: a control with no size is never painted.
+impl Control for IconLoader {
     fn measure(&mut self, _cx: &mut LayoutCx, _width: f32, _height: f32) -> Size {
         Size::new(1.0, 1.0)
-    }
-
-    fn paint(&self, _cx: &mut PaintCx) {
-        if self.armed.replace(false) {
-            self.stamp.set(Some(clock::since_start_ms()));
-            if let (Some(waker), Some(id)) = (&self.waker, self.id) {
-                waker.invalidate(id, Dirty::APPLY);
-            }
-        }
     }
 
     /// The first call (the tree is mounted) asks for the icon file; later ones also take the files
@@ -215,9 +191,6 @@ impl Control for FrameProbe {
         if let Some(files) = pick::take() {
             cx.postpone_before_draw(move |app: &mut App, cx| icons_opened(app, cx, files));
         }
-        if let Some(at) = self.stamp.take() {
-            cx.postpone_before_draw(move |app: &mut App, _cx| app.timing.drawn_at = Some(at));
-        }
     }
 }
 
@@ -230,11 +203,9 @@ fn build(app: &mut App) -> Build<SkiaLayout> {
         .margin((0, app_menu::HEIGHT as i32, 0, 0));
     let bar = app_menu::bar(app);
     let drawer = app_menu::drawer_layer(app);
-    let mut probe = Build::new(FrameProbe { armed: app.probe.clone(), stamp: Rc::new(Cell::new(None)), waker: None, id: None })
-        .input_transparent(true)
-        .accessibility_role(Aria::PRESENTATION);
-    let id = probe.id();
-    probe.control_mut().id = Some(id);
+    let mut loader = Build::new(IconLoader { waker: None, id: None }).input_transparent(true).accessibility_role(Aria::PRESENTATION);
+    let id = loader.id();
+    loader.control_mut().id = Some(id);
     SkiaLayer::new()
         .fill()
         .background_color(PAGE)
@@ -243,7 +214,7 @@ fn build(app: &mut App) -> Build<SkiaLayout> {
             let scale = me.base().scale;
             app_menu::note_press(app, cx, g, scale)
         })
-        .children((shell, bar, drawer, probe))
+        .children((shell, bar, drawer, loader))
 }
 
 /// The page: header and tools on top, the icon grid, the selected icon's panel at the right (wide)
@@ -746,9 +717,8 @@ pub fn toast(app: &App, cx: &mut Cx, text: &str) {
     cx.show_toast(app.shell, &text, 3500.0);
 }
 
-/// File > Open icons: the picked files' icons replace the shown ones, timed from now.
+/// File > Open icons: the picked files' icons replace the shown ones.
 fn icons_opened(app: &mut App, cx: &mut Cx, files: Vec<(String, Vec<u8>)>) {
-    let opened_at = clock::since_start_ms();
     let label = match files.as_slice() {
         [(name, _)] => name.clone(),
         _ => format!("{} files", files.len()),
@@ -759,28 +729,26 @@ fn icons_opened(app: &mut App, cx: &mut Cx, files: Vec<(String, Vec<u8>)>) {
         return;
     }
     toast(app, cx, &format!("{} icons from {label}", set.len()));
-    show(app, cx, set, parse_ms, Some(opened_at), Some(0));
+    show(app, cx, set, parse_ms, Some(0));
     app.builtin = false;
 }
 
 /// File > Lucide icons: the built-in icons again.
 pub fn open_builtin(cx: &mut Cx) {
-    let opened_at = clock::since_start_ms();
     cx.fetch_bytes(PACK, move |cx: &mut Cx, bytes: Vec<u8>| {
         cx.postpone_before_draw(move |app: &mut App, cx| {
             if let Ok(text) = std::str::from_utf8(&bytes) {
                 let (set, parse_ms) = IconSet::parse(text);
-                show(app, cx, set, parse_ms, Some(opened_at), None);
+                show(app, cx, set, parse_ms, None);
                 app.builtin = true;
             }
         })
     });
 }
 
-/// `set` in the grid, the panel on `selected` (or a recognizable built-in icon), timing from
-/// `opened_at` (`None`: the start), the probe armed for the next frame.
-fn show(app: &mut App, cx: &mut Cx, set: IconSet, parse_ms: f64, opened_at: Option<f64>, selected: Option<usize>) {
-    app.timing = Timing { parse_ms, drawn_at: None, opened_at, failed: false };
+/// `set` in the grid, the panel on `selected` (or a recognizable built-in icon).
+fn show(app: &mut App, cx: &mut Cx, set: IconSet, parse_ms: f64, selected: Option<usize>) {
+    app.timing = Timing { parse_ms, failed: false };
     app.set = Rc::new(set);
     app.search();
     // A recognizable icon in the panel from the start: the pixel preview and the exports show at once.
@@ -788,10 +756,9 @@ fn show(app: &mut App, cx: &mut Cx, set: IconSet, parse_ms: f64, opened_at: Opti
     app.hovered = None;
     cx.items_reset(app.grid);
     cx.set_viewport_offset_y(app.scroll, 0.0);
-    app.probe.set(true);
 }
 
-/// The icon file arrived: every icon parsed once, the grid filled, the probe armed.
+/// The icon file arrived: every icon parsed once, the grid filled.
 fn icons_arrived(app: &mut App, cx: &mut Cx, bytes: &[u8]) {
     let Ok(text) = std::str::from_utf8(bytes) else {
         app.timing.failed = true;
@@ -802,7 +769,7 @@ fn icons_arrived(app: &mut App, cx: &mut Cx, bytes: &[u8]) {
         return;
     }
     let (set, parse_ms) = IconSet::parse(text);
-    show(app, cx, set, parse_ms, None, None);
+    show(app, cx, set, parse_ms, None);
 }
 
 fn configure(ui: Ui<App>) -> Ui<App> {
