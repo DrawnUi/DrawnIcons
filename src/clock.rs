@@ -1,6 +1,6 @@
 //! Milliseconds since the start: the page's start in the browser (`performance.now()`, counted from
-//! the navigation), the process's creation on Windows. The timing line reads from here, so its
-//! numbers include everything a visitor waits for: download, wasm start, fonts, the icon file.
+//! the navigation), the process's creation on Windows. The timing line takes differences of two
+//! readings, so where the clock starts does not matter.
 
 /// Milliseconds since the page (browser) or the process (desktop) started.
 pub fn since_start_ms() -> f64 {
