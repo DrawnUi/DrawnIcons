@@ -1,0 +1,10 @@
+# Code and assets the page asks for with a ?v=<content hash> stamp: a new build gets new
+# addresses, so browsers may keep these for a year. The page itself stays revalidated.
+/DrawnIcons.wasm
+  Cache-Control: public, max-age=31536000, immutable
+/DrawnIcons.js
+  Cache-Control: public, max-age=31536000, immutable
+/drawnui_host.js
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

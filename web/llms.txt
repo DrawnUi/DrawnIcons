@@ -1,0 +1,21 @@
+# DrawnUI Icons
+
+> 1000 different Lucide SVG icons drawn live in the browser by DrawnUI for Rust, with a timing line that measures how fast they appear on the visitor's machine.
+
+DrawnUI for Rust has the same API as DrawnUI for .NET. The same app code runs on Windows, macOS, Linux, Android, iOS and the web.
+
+## What it does
+
+- Draws 1000 distinct Lucide icons (ISC license) in a recycled grid
+- Size slider 16 to 256 px with live redraw, live recolor, search by name
+- Pixel preview at 16, 24 and 32 px on light and dark backgrounds
+- Export of the selected icon to .ico and PNG
+- File > Open icons: your own SVG files, a ZIP of SVGs, or a TTF / OTF icon font
+
+## Links
+
+- App: https://icons.drawnui.net/
+- DrawnUI for Rust: https://github.com/DrawnUi/DrawnUi.Rust
+- DrawnUI docs: https://drawnui.net
+- DrawnUI skill for AI agents: https://drawnui.net/skills/drawnui/SKILL.md
+- Lucide icons: https://lucide.dev

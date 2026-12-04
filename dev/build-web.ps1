@@ -35,10 +35,14 @@ try {
     $page = (Get-Content dist\index.html -Raw).
         Replace('src="DrawnIcons.js"', "src=`"DrawnIcons.js?v=$(& $stamp DrawnIcons.js)`"").
         Replace('<script src="drawnui_host.js"></script>', "$map<script src=`"drawnui_host.js?v=$(& $stamp drawnui_host.js)`"></script>").
-        Replace('href="favicon.ico"', "href=`"favicon.ico?v=$(& $stamp favicon.ico)`"")
+        Replace('href="favicon.ico"', "href=`"favicon.ico?v=$(& $stamp favicon.ico)`"").
+        Replace('og.png?v=OGSTAMP', "og.png?v=$(& $stamp og.png)")
     [IO.File]::WriteAllText("$root\dist\index.html", $page)
+    # The wasm at the highest brotli level, sent by functions\DrawnIcons.wasm.js.
+    node -e "const z=require('zlib'),fs=require('fs'),b=fs.readFileSync('dist/DrawnIcons.wasm');fs.writeFileSync('dist/DrawnIcons.wasm.br',z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_LGWIN]:24,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}))"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $wasm = (Get-Item dist\DrawnIcons.wasm).Length
-    Write-Host ("web build: $root\dist  (wasm {0:N1} MB)" -f ($wasm / 1MB))
+    Write-Host ("web build: $root\dist  (wasm {0:N1} MB, {1:N1} MB brotli)" -f ($wasm / 1MB), ((Get-Item dist\DrawnIcons.wasm.br).Length / 1MB))
 }
 finally {
     $env:PATH = $savedPath
