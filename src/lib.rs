@@ -453,7 +453,7 @@ fn tile() -> (Build<SkiaShape>, TileHandles) {
         .padding(TILE_PAD as i32)
         // One bitmap per tile: blitted while scrolling, recorded again when its icon, size or color
         // changes.
-        .use_cache(if std::env::var("DRAWNICONS_NOCACHE").is_ok() { CacheType::None } else { CacheType::Image }) // TEMP PROBE (remove)
+        .use_cache(CacheType::Image)
         .accessibility_role(Aria::BUTTON)
         .accessibility_can_interact(Some(true))
         .assign(&mut tile)
@@ -707,16 +707,6 @@ fn show(app: &mut App, cx: &mut Cx, set: IconSet, parse_ms: f64, opened_at: Opti
     cx.items_reset(app.grid);
     cx.set_viewport_offset_y(app.scroll, 0.0);
     app.probe.set(true);
-    // TEMP PROBE (remove): DRAWNICONS_SWEEP=<to> walks the size 1 pt per 30 ms, as a slow slider drag.
-    if let Some(to) = std::env::var("DRAWNICONS_SWEEP").ok().and_then(|v| v.parse::<f32>().ok()) {
-        fn step(app: &mut App, cx: &mut Cx, to: f32) {
-            if app.size < to {
-                app.size += 1.0;
-                cx.after(app.grid, 30.0, move |app: &mut App, cx| step(app, cx, to));
-            }
-        }
-        cx.after(app.grid, 500.0, move |app: &mut App, cx| step(app, cx, to));
-    }
 }
 
 /// The icon file arrived: every icon parsed once, the grid filled, the probe armed.

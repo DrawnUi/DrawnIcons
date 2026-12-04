@@ -31,3 +31,7 @@ panic = "abort"
 
 # Its own workspace: the app builds the same inside or outside another one.
 [workspace]
+
+# TEMP until drawnui 1.6.2 is on crates.io: the desktop GL fix (DrawnUi.Rust 173ccfa).
+[patch.crates-io]
+drawnui = { git = "https://github.com/DrawnUi/DrawnUi.Rust.git", rev = "173ccfa" }
