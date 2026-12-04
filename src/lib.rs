@@ -380,11 +380,23 @@ fn swatch(rgb: u32, name: &'static str) -> Build<SkiaShape> {
         .on_tapped(move |_me, app: &mut App, _cx| app.color = color)
 }
 
+/// The scroll bar: shown while the content moves, fades 1 s after (auto-hide); draggable; the thumb
+/// in the unchecked checkbox outline gray, so the accent stays for what is selected.
+fn scroll_bar() -> Build<SkiaScrollBar> {
+    SkiaScrollBar::new()
+        .thumb_color(hex(0x8E959D))
+        .track_color(Color::from_argb(0x14, 0xFF, 0xFF, 0xFF))
+        .thickness(8)
+        .edge_margin(3)
+        .is_draggable(true)
+}
+
 /// The recycled grid: only the tiles in view have a control; each tile is one cached bitmap.
 fn grid(app: &mut App) -> Build<SkiaScroll> {
     SkiaScroll::new()
         .fill()
         .assign(&mut app.scroll)
+        .scroll_bar(scroll_bar())
         .header_sticky(false)
         .content(
             SkiaStack::new().spacing(0).fill_x().children((
@@ -441,7 +453,7 @@ fn tile() -> (Build<SkiaShape>, TileHandles) {
         .padding(TILE_PAD as i32)
         // One bitmap per tile: blitted while scrolling, recorded again when its icon, size or color
         // changes.
-        .use_cache(CacheType::Image)
+        .use_cache(if std::env::var("DRAWNICONS_NOCACHE").is_ok() { CacheType::None } else { CacheType::Image }) // TEMP PROBE (remove)
         .accessibility_role(Aria::BUTTON)
         .accessibility_can_interact(Some(true))
         .assign(&mut tile)
@@ -523,7 +535,7 @@ fn side_panel(app: &mut App) -> Build<SkiaLayout> {
         .assign(&mut app.panel)
         .children((
             SkiaShape::new().width_request(1).vertical_options(LayoutOptions::Fill).background_color(EDGE),
-            SkiaScroll::new().fill().content(details(false)),
+            SkiaScroll::new().fill().scroll_bar(scroll_bar()).content(details(false)),
         ))
 }
 
@@ -695,6 +707,16 @@ fn show(app: &mut App, cx: &mut Cx, set: IconSet, parse_ms: f64, opened_at: Opti
     cx.items_reset(app.grid);
     cx.set_viewport_offset_y(app.scroll, 0.0);
     app.probe.set(true);
+    // TEMP PROBE (remove): DRAWNICONS_SWEEP=<to> walks the size 1 pt per 30 ms, as a slow slider drag.
+    if let Some(to) = std::env::var("DRAWNICONS_SWEEP").ok().and_then(|v| v.parse::<f32>().ok()) {
+        fn step(app: &mut App, cx: &mut Cx, to: f32) {
+            if app.size < to {
+                app.size += 1.0;
+                cx.after(app.grid, 30.0, move |app: &mut App, cx| step(app, cx, to));
+            }
+        }
+        cx.after(app.grid, 500.0, move |app: &mut App, cx| step(app, cx, to));
+    }
 }
 
 /// The icon file arrived: every icon parsed once, the grid filled, the probe armed.
