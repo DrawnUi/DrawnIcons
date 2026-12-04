@@ -99,12 +99,21 @@ pub struct App {
     grid: Handle<SkiaLayout>,
     scroll: Handle<SkiaScroll>,
     panel: Handle<SkiaLayout>,
+    /// The canvas width (points): the layout follows it (side panel, phone layout).
+    width: f32,
     wide: bool,
     timing: Timing,
     /// Armed when the icons are in: the next frame drawn stamps the time.
     probe: Rc<Cell<bool>>,
     /// The built-in Lucide icons are shown (not the user's).
     builtin: bool,
+}
+
+impl App {
+    /// A phone-width canvas: the tools take the whole width, one per line.
+    fn compact(&self) -> bool {
+        self.width < app_menu::NARROW
+    }
 }
 
 impl Default for App {
@@ -122,6 +131,7 @@ impl Default for App {
             grid: Handle::default(),
             scroll: Handle::default(),
             panel: Handle::default(),
+            width: 1280.0,
             wide: true,
             timing: Timing::default(),
             probe: Rc::new(Cell::new(false)),
@@ -261,7 +271,8 @@ fn header() -> Build<SkiaLayout> {
                 .font_size(22)
                 .font_family("FontTextBold")
                 .text_color(Color::WHITE)
-                .accessibility_role(Aria::HEADING),
+                .accessibility_role(Aria::HEADING)
+                .observe(|me, app: &App| me.set_font_size(if app.compact() { 19.0 } else { 22.0 })),
             SkiaLabel::new("DrawnUI for Rust, same API as DrawnUI for .NET").font_size(13).text_color(MUTED).margin((0, -6, 0, 0)),
             SkiaLabel::new("")
                 .font_size(13)
@@ -274,10 +285,12 @@ fn header() -> Build<SkiaLayout> {
 
 /// Search, size, color: in the order a visitor uses them.
 fn tools() -> Build<SkiaLayout> {
-    SkiaWrap::new().spacing(18).fill_x().children((
+    // Phone width: each tool fills the line, the sliders take the room their labels leave.
+    SkiaWrap::new().spacing(18).fill_x().observe(|me, app: &App| me.set_spacing(if app.compact() { 12.0 } else { 18.0 })).children((
         SkiaEditor::new()
             .placeholder_text("Search icons by name")
             .width_request(240)
+            .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 40.0 } else { 240.0 }))
             .font_size(14)
             .text_color(Color::WHITE)
             .background_color(FIELD)
@@ -304,6 +317,7 @@ fn tools() -> Build<SkiaLayout> {
                 .step(1)
                 .end(40)
                 .width_request(220)
+                .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 40.0 - 88.0 } else { 220.0 }))
                 .vertical_options(LayoutOptions::Center)
                 .track_selected_color(ACCENT)
                 .track_color(hex(0x495057))
@@ -334,6 +348,7 @@ fn tools() -> Build<SkiaLayout> {
                 .step(1)
                 .end(215)
                 .width_request(150)
+                .observe(|me, app: &App| me.set_width_request(if app.compact() { (app.width - 40.0 - 242.0).max(60.0) } else { 150.0 }))
                 .vertical_options(LayoutOptions::Center)
                 .track_selected_color(hex(0x495057))
                 .track_color(hex(0x495057))
@@ -550,6 +565,7 @@ fn side_panel(app: &mut App) -> Build<SkiaLayout> {
         .vertical_options(LayoutOptions::Fill)
         .background_color(CARD)
         .assign(&mut app.panel)
+        .observe(|me, app: &App| me.set_is_visible(app.wide))
         .children((
             SkiaShape::new().width_request(1).vertical_options(LayoutOptions::Fill).background_color(EDGE),
             SkiaScroll::new().fill().scroll_bar(scroll_bar()).content(details(false)),
@@ -761,13 +777,8 @@ fn configure(ui: Ui<App>) -> Ui<App> {
         .on_accessibility_focus_changed(app_menu::focus_moved)
         .on_canvas_resized(|app: &mut App, size, cx| {
             app_menu::resized(app, cx, size.width);
-            let wide = size.width >= WIDE;
-            if wide != app.wide {
-                app.wide = wide;
-                if let Some(mut panel) = cx.get_mut(app.panel) {
-                    panel.set_is_visible(wide);
-                }
-            }
+            app.width = size.width;
+            app.wide = size.width >= WIDE;
         })
 }
 
