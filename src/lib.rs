@@ -168,6 +168,7 @@ fn timing_text(app: &App) -> String {
     match t.drawn_at {
         None if count == 0 => "Loading 1000 different icons…".to_owned(),
         None => format!("{count} icons parsed in {:.0} ms", t.parse_ms),
+        Some(at) if app.compact() => format!("{count} icons on screen {:.0} ms from {from} · parsed in {:.0} ms", at - since, t.parse_ms),
         Some(at) => format!(
             "{count} different {kind}icons on screen {:.0} ms after {from} · all {count} parsed in {:.0} ms ({:.2} ms each) · this machine, measured live",
             at - since,
@@ -245,21 +246,27 @@ fn build(app: &mut App) -> Build<SkiaLayout> {
         .children((shell, bar, drawer, probe))
 }
 
-/// The page: header and tools on top, the icon grid, the selected icon's panel at the right.
+/// The page: header and tools on top, the icon grid, the selected icon's panel at the right (wide)
+/// or its card under the grid (narrow: everything on one screen, only the grid scrolls).
 fn page(app: &mut App) -> Build<SkiaLayout> {
     SkiaGrid::new()
         .fill()
         .column_definitions("*,Auto")
-        .row_definitions("Auto,*")
+        .row_definitions("Auto,*,Auto")
         .column_spacing(0)
         .row_spacing(0)
-        .children((header().column_span(2), grid(app).row(1), side_panel(app).row(1).column(1)))
+        .children((header().column_span(2), grid(app).row(1), side_panel(app).row(1).column(1), phone_card().row(2).column_span(2)))
 }
 
 fn header() -> Build<SkiaLayout> {
     SkiaStack::new()
         .spacing(10)
         .padding((20, 16, 20, 12))
+        .observe(|me, app: &App| {
+            let compact = app.compact();
+            me.set_spacing(if compact { 6.0 } else { 10.0 });
+            me.set_padding(if compact { Thickness::new(14.0, 8.0, 14.0, 10.0) } else { Thickness::new(20.0, 16.0, 20.0, 12.0) });
+        })
         .fill_x()
         .background_color(PAGE)
         .children((
@@ -272,13 +279,20 @@ fn header() -> Build<SkiaLayout> {
                 .font_family("FontTextBold")
                 .text_color(Color::WHITE)
                 .accessibility_role(Aria::HEADING)
-                .observe(|me, app: &App| me.set_font_size(if app.compact() { 19.0 } else { 22.0 })),
-            SkiaLabel::new("DrawnUI for Rust, same API as DrawnUI for .NET").font_size(13).text_color(MUTED).margin((0, -6, 0, 0)),
+                .observe(|me, app: &App| me.set_font_size(if app.compact() { 17.0 } else { 22.0 })),
+            SkiaLabel::new("DrawnUI for Rust, same API as DrawnUI for .NET")
+                .font_size(13)
+                .text_color(MUTED)
+                .margin((0, -6, 0, 0))
+                .observe(|me, app: &App| me.set_font_size(if app.compact() { 12.0 } else { 13.0 })),
             SkiaLabel::new("")
                 .font_size(13)
                 .text_color(LINK)
                 .accessibility_live(Aria::LIVE_POLITE)
-                .observe(|me, app: &App| me.set_text(timing_text(app))),
+                .observe(|me, app: &App| {
+                    me.set_font_size(if app.compact() { 12.0 } else { 13.0 });
+                    me.set_text(timing_text(app));
+                }),
             tools(),
         ))
 }
@@ -290,7 +304,7 @@ fn tools() -> Build<SkiaLayout> {
         SkiaEditor::new()
             .placeholder_text("Search icons by name")
             .width_request(240)
-            .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 40.0 } else { 240.0 }))
+            .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 28.0 } else { 240.0 }))
             .font_size(14)
             .text_color(Color::WHITE)
             .background_color(FIELD)
@@ -317,7 +331,7 @@ fn tools() -> Build<SkiaLayout> {
                 .step(1)
                 .end(40)
                 .width_request(220)
-                .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 40.0 - 88.0 } else { 220.0 }))
+                .observe(|me, app: &App| me.set_width_request(if app.compact() { app.width - 28.0 - 88.0 } else { 220.0 }))
                 .vertical_options(LayoutOptions::Center)
                 .track_selected_color(ACCENT)
                 .track_color(hex(0x495057))
@@ -348,7 +362,7 @@ fn tools() -> Build<SkiaLayout> {
                 .step(1)
                 .end(215)
                 .width_request(150)
-                .observe(|me, app: &App| me.set_width_request(if app.compact() { (app.width - 40.0 - 242.0).max(60.0) } else { 150.0 }))
+                .observe(|me, app: &App| me.set_width_request(if app.compact() { (app.width - 28.0 - 242.0).max(60.0) } else { 150.0 }))
                 .vertical_options(LayoutOptions::Center)
                 .track_selected_color(hex(0x495057))
                 .track_color(hex(0x495057))
@@ -428,6 +442,16 @@ fn grid(app: &mut App) -> Build<SkiaScroll> {
                 SkiaWrap::new()
                     .spacing(6)
                     .padding((14, 4, 14, 14))
+                    .observe(|me, app: &App| {
+                        // As many columns as fit, the leftover split between both sides.
+                        let width = app.width - if app.wide { 340.0 } else { 0.0 };
+                        let tile = app.size + TILE_PAD * 2.0;
+                        let columns = ((width - 28.0 + 6.0) / (tile + 6.0)).floor().max(1.0);
+                        let side = ((width - columns * tile - (columns - 1.0) * 6.0) / 2.0).max(14.0).floor();
+                        if me.base().p.padding.left != side {
+                            me.set_padding(Thickness::new(side, 4.0, side, 14.0));
+                        }
+                    })
                     .fill_x()
                     .recycling_template(RecyclingTemplate::Enabled)
                     .accessibility_role(Aria::GRID)
@@ -495,12 +519,9 @@ fn tile() -> (Build<SkiaShape>, TileHandles) {
                 app.hovered = None;
             }
         })
-        .on_tapped(|me, app: &mut App, cx| {
+        .on_tapped(|me, app: &mut App, _cx| {
             let Some(icon) = me.base().context_index.and_then(|i| app.filtered.get(i).copied()) else { return };
             app.selected = Some(icon);
-            if !app.wide {
-                cx.open_popup(app.shell, details(true), PopupOptions::default());
-            }
         })
         .children(
             Build::new(Glyph::default())
@@ -568,36 +589,75 @@ fn side_panel(app: &mut App) -> Build<SkiaLayout> {
         .observe(|me, app: &App| me.set_is_visible(app.wide))
         .children((
             SkiaShape::new().width_request(1).vertical_options(LayoutOptions::Fill).background_color(EDGE),
-            SkiaScroll::new().fill().scroll_bar(scroll_bar()).content(details(false)),
+            SkiaScroll::new().fill().scroll_bar(scroll_bar()).content(details()),
         ))
 }
 
-/// The selected icon: its name, large, pixel by pixel at 16, 24 and 32 px on light and dark, and
-/// its exports. `popup`: shown over a narrow window, with a close button.
-fn details(popup: bool) -> Build<SkiaLayout> {
+/// The selected icon large, in the current color.
+fn selected_glyph(side: i32) -> Build<Glyph> {
+    Build::new(Glyph::default())
+        .width_request(side)
+        .height_request(side)
+        .center()
+        .accessibility_role(Aria::IMG)
+        .observe(|me, app: &App| {
+            let label = app.selected.map(|i| app.name(i).to_owned()).unwrap_or_default();
+            let glyph = me.control_mut();
+            (glyph.set, glyph.index, glyph.color) = (Some(app.set.clone()), app.selected, app.color);
+            me.mark(Dirty::DRAW);
+            me.set_accessibility_label(label);
+        })
+}
+
+fn selected_name(font_size: i32) -> Build<SkiaLabel> {
+    SkiaLabel::new("")
+        .font_size(font_size)
+        .font_family("FontTextBold")
+        .text_color(Color::WHITE)
+        .max_lines(1)
+        .observe(|me, app: &App| me.set_text(app.selected.map_or("Pick an icon".to_owned(), |i| app.name(i).to_owned())))
+}
+
+/// The selected icon at `px` pixels on `background`, one square per pixel.
+fn pixel_preview(px: i32, background: u32, side: i32) -> Build<PixelPreview> {
+    let light = background == LIGHT_BACKGROUND;
+    Build::new(PixelPreview::new(px, hex(background)))
+        .width_request(side)
+        .height_request(side)
+        .accessibility_role(Aria::IMG)
+        .accessibility_label(format!("{px} pixels on {}", if light { "light" } else { "dark" }))
+        .observe(move |me, app: &App| {
+            let color = if light { ink_on_light(app.color) } else { app.color };
+            let preview = me.control_mut();
+            preview.image = app.selected.and_then(|icon| app.set.raster(icon, px, color));
+            me.mark(Dirty::DRAW);
+        })
+}
+
+fn export_button(text: &'static str, kind: Export) -> Build<SkiaButton> {
+    SkiaButton::new(text)
+        .font_size(13)
+        .background_color(ACCENT)
+        .on_hovered(|me, _app: &mut App, _cx, on| me.set_background_color(if on { hex(0x3D8BFD) } else { ACCENT }))
+        .observe(|me, app: &App| me.set_responds_to_gestures(app.selected.is_some()))
+        .on_tapped(move |_me, app: &mut App, cx| export(app, cx, kind))
+}
+
+/// The selected icon (wide windows, in the side panel): its name, large, pixel by pixel at 16, 24
+/// and 32 px on light and dark, and its exports.
+fn details() -> Build<SkiaLayout> {
     let caption = |text: &'static str| {
         SkiaLabel::new(text).font_size(12).font_family("FontTextBold").text_color(LINK).margin((0, 6, 0, 0)).accessibility_role(Aria::HEADING)
     };
-    let previews = |background: u32, name: &'static str| {
-        let light = background == LIGHT_BACKGROUND;
+    let previews = |background: u32| {
         SkiaStack::new().spacing(4).children((
-            SkiaLabel::new(if light { "On light" } else { "On dark" }).font_size(12).text_color(MUTED).accessibility_role(Aria::PRESENTATION),
+            SkiaLabel::new(if background == LIGHT_BACKGROUND { "On light" } else { "On dark" }).font_size(12).text_color(MUTED).accessibility_role(Aria::PRESENTATION),
             SkiaRow::new().spacing(6).children(
                 [16, 24, 32]
                     .into_iter()
                     .map(move |px| {
                         SkiaStack::new().spacing(4).children((
-                            Build::new(PixelPreview::new(px, hex(background)))
-                                .width_request(96)
-                                .height_request(96)
-                                .accessibility_role(Aria::IMG)
-                                .accessibility_label(format!("{px} pixels on {name}"))
-                                .observe(move |me, app: &App| {
-                                    let color = if light { ink_on_light(app.color) } else { app.color };
-                                    let preview = me.control_mut();
-                                    preview.image = app.selected.and_then(|icon| app.set.raster(icon, px, color));
-                                    me.mark(Dirty::DRAW);
-                                }),
+                            pixel_preview(px, background, 96),
                             SkiaLabel::new(format!("{px} px")).font_size(11).text_color(MUTED).horizontal_options(LayoutOptions::Center),
                         ))
                     })
@@ -605,70 +665,53 @@ fn details(popup: bool) -> Build<SkiaLayout> {
             ),
         ))
     };
-    let button = |text: &'static str, kind: Export| {
-        SkiaButton::new(text)
-            .font_size(13)
-            .background_color(ACCENT)
-            .on_hovered(|me, _app: &mut App, _cx, on| me.set_background_color(if on { hex(0x3D8BFD) } else { ACCENT }))
-            .observe(|me, app: &App| me.set_responds_to_gestures(app.selected.is_some()))
-            .on_tapped(move |_me, app: &mut App, cx| export(app, cx, kind))
-    };
-    let mut column = SkiaStack::new()
+    SkiaStack::new()
         .spacing(10)
         .padding((20, 18, 20, 24))
         .fill_x()
         .accessibility_label("Selected icon")
         .children((
             caption("SELECTED ICON"),
-            SkiaLabel::new("")
-                .font_size(17)
-                .font_family("FontTextBold")
-                .text_color(Color::WHITE)
-                .observe(|me, app: &App| me.set_text(app.selected.map_or("Pick an icon".to_owned(), |i| app.name(i).to_owned()))),
-            SkiaShape::new()
-                .corner_radius(12)
-                .background_color(FIELD)
-                .width_request(300)
-                .height_request(160)
-                .children(
-                    Build::new(Glyph::default())
-                        .width_request(112)
-                        .height_request(112)
-                        .center()
-                        .accessibility_role(Aria::IMG)
-                        .observe(|me, app: &App| {
-                            let label = app.selected.map(|i| app.name(i).to_owned()).unwrap_or_default();
-                            let glyph = me.control_mut();
-                            (glyph.set, glyph.index, glyph.color) = (Some(app.set.clone()), app.selected, app.color);
-                            me.mark(Dirty::DRAW);
-                            me.set_accessibility_label(label);
-                        }),
-                ),
+            selected_name(17),
+            SkiaShape::new().corner_radius(12).background_color(FIELD).width_request(300).height_request(160).children(selected_glyph(112)),
             caption("PIXEL PREVIEW"),
             SkiaLabel::new("The icon at 16, 24 and 32 pixels, one square per pixel. A light color shows in dark ink on light.").font_size(12).text_color(MUTED),
-            previews(LIGHT_BACKGROUND, "light"),
-            previews(0x111418, "dark"),
+            previews(LIGHT_BACKGROUND),
+            previews(0x111418),
             caption("EXPORT"),
-            SkiaWrap::new().spacing(8).children((button("Export .ico", Export::Ico), button("Export PNG", Export::Png))),
+            SkiaWrap::new().spacing(8).children((export_button("Export .ico", Export::Ico), export_button("Export PNG", Export::Png))),
             SkiaLabel::new("").font_size(12).text_color(MUTED).observe(|me, app: &App| {
                 me.set_text(format!(".ico holds 16 to 256 px; PNG is {} px, the size above", app.size as i32));
             }),
-        ));
-    if popup {
-        column = column.children(
-            SkiaButton::new("Close")
-                .font_size(13)
-                .background_color(hex(0x495057))
-                .margin((0, 6, 0, 0))
-                .on_tapped(|_me, app: &mut App, cx| cx.close_popup(app.shell, true)),
-        );
-        return SkiaLayer::new()
-            .background_color(CARD)
-            .width_request(340)
-            .center()
-            .children(SkiaScroll::new().maximum_height_request(640).content(column));
-    }
-    column
+        ))
+}
+
+/// The selected icon on narrow windows, pinned under the grid: large, its pixel previews (16, 24,
+/// 32 px on light, then on dark) and both exports, all in reach of the thumb.
+fn phone_card() -> Build<SkiaLayout> {
+    let previews = |background: u32| SkiaRow::new().spacing(4).children([16, 24, 32].into_iter().map(move |px| pixel_preview(px, background, 40)).collect::<Vec<_>>());
+    SkiaStack::new()
+        .spacing(0)
+        .fill_x()
+        .background_color(CARD)
+        .accessibility_label("Selected icon")
+        .observe(|me, app: &App| me.set_is_visible(!app.wide))
+        .children((
+            SkiaShape::new().height_request(1).fill_x().background_color(EDGE),
+            SkiaRow::new().spacing(10).padding((14, 10, 14, 12)).horizontal_options(LayoutOptions::Center).children((
+                SkiaShape::new().corner_radius(10).background_color(FIELD).width_request(96).height_request(96).vertical_options(LayoutOptions::Center).children(selected_glyph(68)),
+                SkiaStack::new().spacing(4).vertical_options(LayoutOptions::Center).children((
+                    selected_name(15).width_request(128),
+                    previews(LIGHT_BACKGROUND),
+                    previews(0x111418),
+                )),
+                SkiaStack::new()
+                    .spacing(8)
+                    .width_request(104)
+                    .vertical_options(LayoutOptions::Center)
+                    .children((export_button("Export .ico", Export::Ico).fill_x(), export_button("Export PNG", Export::Png).fill_x())),
+            )),
+        ))
 }
 
 /// Exports the selected icon: .ico (16 to 256 px) or PNG at the chosen size, in its color.
