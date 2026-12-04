@@ -995,6 +995,18 @@ fn local_offset_secs() -> i64 {
     }
 }
 
+/// A tappable link line of the About dialog.
+fn about_link(text: &'static str, url: &'static str) -> Build<SkiaLabel> {
+    SkiaLabel::new(text)
+        .font_size(13)
+        .text_color(ACCENT)
+        .horizontal_options(LayoutOptions::Center)
+        .accessibility_role(Aria::LINK)
+        .accessibility_can_interact(Some(true))
+        .tooltip(url)
+        .on_tapped(move |_me, _app: &mut App, cx| cx.open_url(url))
+}
+
 fn show_about(app: &mut App, cx: &mut Cx) {
     if app.app_menu.about {
         return;
@@ -1016,21 +1028,10 @@ fn show_about(app: &mut App, cx: &mut Cx) {
             SkiaSvg::new("assets/images/drawnui.svg").width_request(96).height_request(80).horizontal_options(LayoutOptions::Center).accessibility_role(Aria::PRESENTATION),
             SkiaLabel::new(APP_NAME).font_size(20).font_family("FontTextBold").text_color(Color::WHITE).horizontal_options(LayoutOptions::Center),
             SkiaLabel::new(versions).font_size(13).text_color(MUTED).horizontal_options(LayoutOptions::Center).horizontal_text_alignment(TextAlignment::Center),
+            about_link("github.com/DrawnUi/DrawnIcons", "https://github.com/DrawnUi/DrawnIcons"),
             SkiaLabel::new("1000 icons from Lucide, ISC license").font_size(13).text_color(MUTED).horizontal_options(LayoutOptions::Center),
-            SkiaLabel::new("lucide.dev")
-                .font_size(13)
-                .text_color(ACCENT)
-                .horizontal_options(LayoutOptions::Center)
-                .accessibility_role(Aria::LINK)
-                .accessibility_can_interact(Some(true))
-                .on_tapped(|_me, _app: &mut App, cx| cx.open_url("https://lucide.dev")),
-            SkiaLabel::new("github.com/DrawnUi/DrawnUi.Rust")
-                .font_size(13)
-                .text_color(ACCENT)
-                .horizontal_options(LayoutOptions::Center)
-                .accessibility_role(Aria::LINK)
-                .accessibility_can_interact(Some(true))
-                .on_tapped(|_me, _app: &mut App, cx| cx.open_url("https://github.com/DrawnUi/DrawnUi.Rust")),
+            about_link("lucide.dev", "https://lucide.dev"),
+            about_link("github.com/DrawnUi/DrawnUi.Rust", "https://github.com/DrawnUi/DrawnUi.Rust"),
             SkiaShape::new()
                 .corner_radius(8)
                 .background_color(SELECTED)
