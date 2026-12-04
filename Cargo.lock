@@ -745,8 +745,9 @@ dependencies = [
 
 [[package]]
 name = "drawnui"
-version = "1.6.1"
-source = "git+https://github.com/DrawnUi/DrawnUi.Rust.git?rev=173ccfa#173ccfaf0b6f039276eeb118467897085c5b3bcb"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fff801caf9c70d7f574533ddfdc9913ffc051eb3599261550d3d79f82d58081e"
 dependencies = [
  "accesskit",
  "accesskit_winit",
