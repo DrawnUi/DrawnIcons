@@ -313,9 +313,10 @@ fn tools() -> Build<SkiaLayout> {
                     let size = value.round();
                     if size != app.size {
                         app.size = size;
-                        // Every tile measures differently now: the list measures and binds again
-                        // (it keeps the sizes and places of the tiles scrolled past). Measured: no
-                        // dropped frames at 60 fps during a smooth drag.
+                        // Every icon tile just got a new size. The list remembers the size and
+                        // position of tiles you already scrolled past, so we ask it to measure
+                        // everything again. Without this, scrolling back up shows tiles still at
+                        // the old size. We measured it: a smooth slider drag stays at 60 fps.
                         cx.items_reset(app.grid);
                     }
                 }),
