@@ -709,7 +709,11 @@ fn phone_card() -> Build<SkiaLayout> {
                     .spacing(8)
                     .width_request(104)
                     .vertical_options(LayoutOptions::Center)
-                    .children((export_button("Export .ico", Export::Ico).fill_x(), export_button("Export PNG", Export::Png).fill_x())),
+                    // No room for the wide panel's hint line here: the buttons say what each file holds.
+                    .children((
+                        export_button("Icon 16–256", Export::Ico).fill_x().padding((8, 10)),
+                        export_button("PNG", Export::Png).fill_x().padding((8, 10)).observe(|me, app: &App| me.set_text(format!("PNG {} px", app.size as i32))),
+                    )),
             )),
         ))
 }
