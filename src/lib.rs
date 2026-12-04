@@ -726,8 +726,10 @@ pub fn export(app: &mut App, cx: &mut Cx, kind: Export) {
     let text = match bytes {
         None => "Export failed".to_owned(),
         Some(bytes) => match save::save(&file, mime, &bytes) {
-            Ok(Some(path)) => format!("Saved to {path}"),
-            Ok(None) => format!("{file} downloaded"),
+            Ok(save::Saved::At(path)) => format!("Saved to {path}"),
+            Ok(save::Saved::Downloaded) => format!("{file} downloaded"),
+            // The share sheet is the feedback; a toast would sit over the export buttons.
+            Ok(save::Saved::Shared) => return,
             Err(e) => format!("Not saved: {e}"),
         },
     };
